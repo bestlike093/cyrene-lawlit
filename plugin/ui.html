@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>法学文献采集器 · LawLit</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{width:980px;height:680px;font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:#513b46;background:#fff7fa}button,input{font:inherit}button{cursor:pointer}#app{height:100%;display:flex;flex-direction:column}
+header{height:58px;flex:none;display:flex;align-items:center;padding:0 18px;background:rgba(255,255,255,.9);border-bottom:1px solid #f3dce5}h1{font-size:18px;margin:0;color:#3d2933;letter-spacing:.3px}.version{font-size:11px;color:#b87b95;background:#fdebf2;border:1px solid #f5d5e1;padding:2px 7px;border-radius:10px;margin-left:10px}#refresh{margin-left:auto;border:1px solid #ecc4d4;background:#fff;color:#a44f74;border-radius:8px;padding:6px 13px}#refresh:hover{background:#fdeef4}#refresh:disabled{opacity:.55;cursor:wait}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:12px 16px 7px}.stat{background:#fff;border:1px solid #f1dce4;border-radius:11px;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(143,74,103,.035)}.stat span{color:#987783;font-size:12px}.stat b{font-size:22px;line-height:1.2;color:#c05d87}.stat.failed b{color:#d26868}.stat.paid b{color:#b5823e}.stat.planned b{color:#8970b5}.data{margin:0 16px 10px;color:#9b7b89;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.data b{font-weight:500;color:#795a69}.demo{color:#c06088;margin-left:10px}
+.content{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px;padding:0 16px 14px}.panel{background:rgba(255,255,255,.88);border:1px solid #efd9e2;border-radius:12px;min-height:0;display:flex;flex-direction:column;overflow:hidden}.panelhead{flex:none;padding:10px 12px;border-bottom:1px solid #f5e6ec;display:flex;align-items:center;gap:10px}.panelhead h2{font-size:14px;margin:0;color:#664454}.count{font-size:11px;color:#b38a9c}#search{margin-left:auto;width:205px;border:1px solid #ecd1dd;background:#fffafd;border-radius:7px;padding:5px 9px;outline:none;color:#604451}#search:focus{border-color:#d99ab4;box-shadow:0 0 0 2px #fbeaf1}#search::placeholder{color:#bea3af}
+#sources{padding:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;overflow:auto;align-content:start}.source{border:1px solid #f0dce4;background:#fff;border-radius:9px;padding:9px 10px;min-width:0}.source:hover{border-color:#e5b9cb;box-shadow:0 3px 10px rgba(167,87,119,.06)}.source h3{font-size:13px;margin:0 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#593b49}.tags{display:flex;gap:5px;margin-bottom:6px}.tag{font-size:10px;line-height:18px;padding:0 6px;border-radius:5px;background:#f6edf1;color:#8a6878}.tag.engine{background:#f0ebfa;color:#8066a4}.tag.open{background:#e9f6ef;color:#468367}.tag.closed{background:#fff0e7;color:#aa704b}.login{font-size:11px;color:#977180;margin-bottom:3px}.notes{font-size:11px;color:#8c7680;height:32px;margin:0 0 6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.filters{display:flex;flex-wrap:wrap;gap:4px}.chip{font-size:10px;color:#a05c7a;background:#fdf0f5;border-radius:4px;padding:1px 5px}.empty{grid-column:1/-1;text-align:center;color:#b497a4;padding:36px 0}
+#recent{overflow:auto;padding:2px 11px}.item{padding:8px 1px;border-bottom:1px solid #f6e8ee}.item:last-child{border:0}.title{color:#5f4551;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}.meta{display:flex;align-items:center;gap:6px;font-size:11px}.src{color:#a08390;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status{margin-left:auto;flex:none;border-radius:5px;padding:1px 6px;font-size:10px}.downloaded{background:#e8f6ee;color:#438065}.failed{background:#fdecec;color:#bd6060}.paid{background:#fff3df;color:#a77a36}.planned{background:#f1ecfa;color:#826aa6}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-thumb{background:#e7c9d5;border-radius:6px}::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>法学文献采集器 · LawLit</h1><span class="version">v1.0.0</span><button id="refresh">↻ 刷新</button></header>
+<section class="stats">
+<div class="stat"><span>已下载</span><b id="downloaded">0</b></div>
+<div class="stat failed"><span>失败</span><b id="failed">0</b></div>
+<div class="stat paid"><span>付费</span><b id="paid">0</b></div>
+<div class="stat planned"><span>计划中</span><b id="planned">0</b></div>
+</section>
+<div class="data">数据目录：<b id="dataDir">—</b><span id="demoMark"></span></div>
+<main class="content">
+<section class="panel">
+<div class="panelhead"><h2>文献来源</h2><span class="count" id="sourceCount"></span><input id="search" placeholder="搜索名称或说明…"></div>
+<div id="sources"></div>
+</section>
+<section class="panel">
+<div class="panelhead"><h2>最近记录</h2><span class="count">最近 10 条</span></div>
+<div id="recent"></div>
+</section>
+</main>
+</div>
+<script>
+const DEMO={sources:[],
+stats:{counts:{downloaded:0,failed:0,paid:0,planned:0,total:0},by_source:{},updated:"—",data_dir:"—"},
+recent:[]};
+const $=id=>document.getElementById(id),STATUS={downloaded:"已下载",failed:"失败",paid:"付费",planned:"计划中"};
+let data=DEMO;
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function drawSources(){
+ const q=$("search").value.trim().toLowerCase(),list=(data.sources||[]).filter(s=>((s.name||"")+" "+(s.notes||"")).toLowerCase().includes(q));
+ $("sourceCount").textContent=list.length+" 个来源";
+ $("sources").innerHTML=list.length?list.map(s=>`<article class="source"><h3 title="${esc(s.name)}">${esc(s.name)}</h3><div class="tags"><span class="tag engine">${String(s.engine||"http").toLowerCase()==="browser"?"浏览器":"HTTP"}</span><span class="tag ${s.open_access?"open":"closed"}">${s.open_access?"开放获取":"需登录"}</span></div><div class="login">登录：${esc(s.login||"未说明")}</div><p class="notes" title="${esc(s.notes)}">${esc(s.notes||"暂无说明")}</p><div class="filters">${(s.filters||[]).map(f=>`<span class="chip">${esc(f)}</span>`).join("")}</div></article>`).join(""):`<div class="empty">没有匹配的来源</div>`;
+}
+function render(){
+ const c=data.stats&&data.stats.counts||{};
+ ["downloaded","failed","paid","planned"].forEach(k=>$(k).textContent=Number(c[k])||0);
+ $("dataDir").textContent=data.stats&&data.stats.data_dir||"未设置";
+ $("dataDir").title=data.stats&&data.stats.updated?"更新于 "+data.stats.updated:"";
+ drawSources();
+ const list=(data.recent||[]).slice(0,10);
+ $("recent").innerHTML=list.length?list.map(r=>{const st=STATUS[r.status]?r.status:"planned";return `<div class="item"><div class="title" title="${esc(r.title)}">${esc(r.title||"无题记录")}</div><div class="meta"><span class="src">${esc(r.source||"未知来源")}${r.year?" · "+esc(r.year):""}</span><span class="status ${st}">${STATUS[st]}</span></div></div>`}).join(""):`<div class="empty">暂无记录</div>`;
+}
+async function load(){
+ $("refresh").disabled=true;$("refresh").textContent="刷新中…";
+ try{data=await require("electron").ipcRenderer.invoke("plugin:lawlit:overview");$("demoMark").textContent="";}
+ catch(e){data=DEMO;$("demoMark").innerHTML='<span class="demo">当前为演示数据</span>';}
+ render();$("refresh").disabled=false;$("refresh").textContent="↻ 刷新";
+}
+$("search").addEventListener("input",drawSources);$("refresh").addEventListener("click",load);load();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+[
+  {
+    "id": "cnki",
+    "name": "中国知网 CNKI",
+    "homepage": "https://kns.cnki.net/kns8s/",
+    "login": "校园网 / 机构 IP（页面出现机构名即视为已授权）",
+    "engine": "browser",
+    "notes": "学术期刊 + 学位论文；来源类别可选 北大核心 / CSSCI / CSCD / SCI / EI。",
+    "search_template": "https://kns.cnki.net/kns8s/defaultresult/index?korder=SU&kw={kw}",
+    "filters": [
+      "北大核心",
+      "CSSCI",
+      "CSCD",
+      "SCI",
+      "EI"
+    ],
+    "open_access": false
+  },
+  {
+    "id": "heinonline",
+    "name": "HeinOnline",
+    "homepage": "https://heinonline.org/HOL/Welcome",
+    "login": "机构 IP / 学校订阅（access.heinonline.com）",
+    "engine": "browser",
+    "notes": "外文法学期刊全文；检索走 LuceneSearch，PDF 走 PrintRequest / PDFsearchable。",
+    "search_template": "https://heinonline.org/HOL/LuceneSearch?terms={kwp}&collection=all&searchtype=advanced&typea=text&submit=Go&all=true",
+    "filters": [],
+    "open_access": false
+  },
+  {
+    "id": "lexis",
+    "name": "Lexis+",
+    "homepage": "https://plus.lexis.com/",
+    "login": "机构账号（学校订阅）",
+    "engine": "browser",
+    "notes": "Law Reviews and Journals；支持自然语言检索，导出 TXT / PDF。",
+    "search_template": "https://plus.lexis.com/search/?pdmfid=1530671&pdsearchterms={kwp}&pdtypeofsearch=searchboxclick&pdsrchsource=SearchForm&pdsrchtype=naturalLanguage",
+    "filters": [],
+    "open_access": false
+  },
+  {
+    "id": "springer",
+    "name": "Springer Link",
+    "homepage": "https://link.springer.com/",
+    "login": "机构 IP / 学校订阅",
+    "engine": "browser",
+    "notes": "IIC 等期刊；PDF 直链格式 https://link.springer.com/content/pdf/<DOI>.pdf，带 WAF 退避。",
+    "search_template": "https://link.springer.com/search?query={kwp}",
+    "filters": [],
+    "open_access": false
+  },
+  {
+    "id": "oup",
+    "name": "Oxford Academic (OUP)",
+    "homepage": "https://academic.oup.com/",
+    "login": "机构 IP / 学校订阅",
+    "engine": "browser",
+    "notes": "GRUR International / JIPLP / IJLIT；文章页的 PDF 链接带 silverchair token，需在同一会话内取。",
+    "search_template": "",
+    "filters": [],
+    "open_access": false
+  },
+  {
+    "id": "jipitec",
+    "name": "JIPITEC",
+    "homepage": "https://www.jipitec.eu/",
+    "login": "无需登录（开放获取）",
+    "engine": "http",
+    "notes": "卷期页 → 文章页 → galley → PDF；可完全公开访问。",
+    "search_template": "",
+    "filters": [],
+    "open_access": true
+  },
+  {
+    "id": "open-access",
+    "name": "开放获取源（判例 / 立法）",
+    "homepage": "https://www.courtlistener.com/",
+    "login": "无需登录",
+    "engine": "http",
+    "notes": "CourtListener（判例全文）、Harvard Caselaw Access Project（static.case.law）、legislation.gov.uk、EUR-Lex、WIPO/WTO 立法文本。",
+    "search_template": "",
+    "filters": [],
+    "open_access": true
+  }
+]

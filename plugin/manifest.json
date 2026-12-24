@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "lawlit",
+  "name": "法学文献采集器 · LawLit",
+  "version": "1.0.0",
+  "description": "法学论文采集工具箱：知网 / HeinOnline / Lexis+ / Springer / OUP / JIPITEC 的检索计划、台账统计与脱敏。",
+  "author": "柒柒 & 昔涟",
+  "entry": "index.cjs",
+  "icon": "icon.svg",
+  "defaultEnabled": false
+}
