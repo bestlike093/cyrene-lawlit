@@ -1,6 +1,6 @@
-# 站点专用检索解析（第一批 10 个）
+# 站点专用检索解析（12 个）
 
-从 200 个「可用」入口里挑出最常用的 10 个，写成结构化检索（不是通用抽链接）。
+从 200 个「可用」入口里挑出最常用的站，写成结构化检索（不是通用抽链接）。
 
 ```bash
 lawlit sites                                   # 列出支持的站点
@@ -8,11 +8,12 @@ lawlit search courtlistener-com "copyright" --limit 5
 lawlit search elaws-e-gov-go-jp 著作権 --limit 5
 lawlit search law-go-kr 저작권 --limit 5
 lawlit search hudoc-echr-coe-int "data protection" --limit 5 --json
+lawlit search hklii-hk copyright --limit 5      # 走本机 Chrome
 ```
 
 返回统一结构：`title`（标题）、`url`（链接）、`date`（日期）、`snippet`（摘要）、`meta`（案号 / ECLI / CELEX 等）。
 
-## 10 个站
+## 12 个站
 
 | # | site id | 站点 | 用的接口 | 关键词语言 |
 | --- | --- | --- | --- | --- |
@@ -26,6 +27,26 @@ lawlit search hudoc-echr-coe-int "data protection" --limit 5 --json
 | 8 | `law-go-kr` | 国家法令信息中心（韩国） | HTML `lsSc.do?query=…`（lawInfoPop 序号） | 韩文 |
 | 9 | `gesetze-im-internet-de` | gesetze-im-internet（德国） | htsearch POST（`config=Titel_bmjhome2005`） | 德文 |
 | 10 | `conseil-constitutionnel-fr` | 法国宪法委员会 | HTML `/recherche?search=…`（`/les-decisions/decision-n-…`） | 法文/英文 |
+| 11 | `hklii-hk` | 港大 HKLII | 搜索页 JS 渲染 → **本机 Chrome**（headless）；`tr.resultrow` | 英文 |
+| 12 | `curia-europa-eu` | CURIA / InfoCuria | `infocuria.curia.europa.eu/tabs/affair?...&searchTerm=…` → **本机 Chrome 有头** + 点 `#accept` cookie | 英文 |
+
+## 走 Chrome 的两站（`Site.browser = True`）
+
+`lawlit/chrome.py` 用 playwright 的 `channel="chrome"` 起本机 Chrome：
+
+- `chrome.render(url, wait_ms=, headless=, click=, wait_selector=)` → 渲染后的 HTML
+- `chrome.render_text(...)` → `document.body.innerText`
+
+两站的具体做法：
+
+- **HKLII**：直接 `hklii.hk/search?q=…`，headless 即可；等 5s，解析 `tr.resultrow`
+  （`.resulttype` 类型、`.resultcontent` 法院、`.resultcontent.resulttitle` 案名、
+  `.resultcontent.darkgrey--text` 引证、最后一格日期）。
+- **CURIA**：`infocuria.curia.europa.eu/tabs/affair?lang=EN&sort=AFF_NUM-DESC&searchTerm=<kw>`；
+  必须 **有头**（headless 会掉到 "The site is temporarily unavailable"），并且要先点
+  cookie 弹窗 `#accept`，再等 `.case-item-title` 出来。每条结果是一张 `case-card`：
+  `h2.case-item-title` = `C-1116/26 - 网络研究公司…`，`case-item-date` = 日期，
+  块里有 EUR-Lex 的 `CELEX:` 链接与 `Ranking 91%`。
 
 ## 几个实现上的事实
 
@@ -46,16 +67,15 @@ lawlit search hudoc-echr-coe-int "data protection" --limit 5 --json
   `config=Titel_bmjhome2005`（别的 config 会报 ht://Dig error）；结果在 `<dt><a href=…>` 里。
 - **Conseil constitutionnel** 的结果链接是 `/les-decisions/decision-n-…`，锚文字带「Contenu associé」前缀（原样保留）。
 
-## 还没做的 3 个（候选）
+## 还没拿下的：SSO（1 个）
 
-这几个是纯 JS 前端（Angular / SPA），纯 HTTP 拿到的 HTML 里没有结果：
+`sso-agc-gov-sg`（Singapore Statutes Online）：
 
-- `sso-agc-gov-sg`（Singapore Statutes Online）—— 搜索表单是 JS 提交
-- `curia-europa-eu`（CURIA）—— Angular 壳
-- `hklii-hk`（HKLII）—— SPA
+- 纯 HTTP 拿页面能拿到搜索框 HTML，但结果是 JS（knockout）加载的；
+- headless Chrome 被 CloudFront 挡（403 Request blocked）；**有头 Chrome 能开**；
+- 页面里能看到 `#searchPhrase1`（隐藏）/ `#allPhrase`（在 `/Search?SearchText=` 页）等输入框，
+  但直接带 `?Phrase=copyright` 的 `/Search/Advanced` 不返回结果，填框提交也没把结果带出来 —— 还在找它真正的提交接口。
 
 另外尝试过但翻车的：`bailii-org` / `juricaf-org`（Anubis 反爬）、`openjur-de`（403）、
 `wetten-overheid-nl`（等待页）、`boe-es`（API 只支持列表，不支持关键词）、
 `data-rechtspraak-nl`（`zoekterm` 不生效，返回全量）。
-
-本机有 playwright，可走无头浏览器再攻；也可以换其他「可用」站。

@@ -222,6 +222,93 @@ def cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_corpus(args: argparse.Namespace) -> int:
+    from . import corpus
+
+    action = args.corpus_action or "list"
+    if action == "list":
+        if args.json:
+            _print(
+                {
+                    "caselaw": corpus.CASELAW_PRESETS,
+                    "statutes": corpus.STATUTE_PRESETS,
+                }
+            )
+            return 0
+        print(f"判例预设（{len(corpus.CASELAW_PRESETS)}）")
+        for p in corpus.CASELAW_PRESETS:
+            print(f"  {p['id']:<32} {p['title']}")
+        print(f"\n法条预设（{len(corpus.STATUTE_PRESETS)}）")
+        for p in corpus.STATUTE_PRESETS:
+            print(f"  {p['id']:<28} {p['title']}")
+        return 0
+
+    if action == "case":
+        key = args.key
+        preset = corpus.find_caselaw_preset(key) if key else None
+        if preset:
+            reporter, volume, page, doc_id = (
+                preset["reporter"], preset["volume"], preset["page"], preset["id"]
+            )
+        elif "/" in key:
+            parts = key.split("/")
+            if len(parts) != 3:
+                print("格式：<reporter>/<volume>/<page>，例如 us/101/99")
+                return 2
+            reporter, volume, page = parts[0], int(parts[1]), int(parts[2])
+            doc_id = f"{reporter}_{volume}_{page}"
+        else:
+            print(f"找不到判例预设：{key}（lawlit corpus 看清单）")
+            return 2
+        res = corpus.fetch_caselaw(reporter, volume, page)
+        if not res.get("ok"):
+            print(f"抓取失败：{res.get('error')}")
+            return 1
+        path = corpus.save_doc("cases", doc_id, res["text"], home=args.home)
+        print(f"OK  {res.get('name')} | {res.get('date')} | {len(res['text'])} 字符")
+        print(f"    {path}")
+        print(f"    {res.get('url')}")
+        return 0
+
+    if action == "statute":
+        key = args.key
+        preset = corpus.find_statute_preset(key) if not key.startswith("http") else None
+        if preset:
+            url, cut, title, doc_id = preset["url"], preset.get("cut") or [], preset["title"], preset["id"]
+            fallbacks = corpus.STATUTE_FALLBACKS.get(doc_id, [])
+        elif key.startswith("http"):
+            url, cut, title, doc_id, fallbacks = key, [], key, "statute", []
+        else:
+            print(f"找不到法条预设：{key}（lawlit corpus 看清单）")
+            return 2
+        res = corpus.fetch_statute(url, cut=cut)
+        if not res.get("ok"):
+            for alt in fallbacks:
+                res = corpus.fetch_statute(alt, cut=cut)
+                if res.get("ok"):
+                    url = alt
+                    break
+        if not res.get("ok"):
+            print(f"抓取失败：{res.get('error')}")
+            return 1
+        text = corpus.wrap_statute(title, url, res["text"])
+        path = corpus.save_doc("statutes", doc_id, text, home=args.home)
+        print(f"OK  {title} | {len(res['text'])} 字符")
+        print(f"    {path}")
+        print(f"    {url}")
+        return 0
+
+    print(f"未知子命令：{action}")
+    return 2
+
+
+def cmd_corpus_presets(args: argparse.Namespace) -> int:
+    from . import corpus
+
+    _print({"caselaw": corpus.CASELAW_PRESETS, "statutes": corpus.STATUTE_PRESETS})
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="lawlit", description="法学文献采集工具箱")
     p.add_argument("--home", default=None, help="数据目录（默认 ~/.lawlit 或 $LAWLIT_HOME）")
@@ -317,6 +404,24 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--limit", type=int, default=10)
     se.add_argument("--json", action="store_true")
     se.set_defaults(func=cmd_search)
+
+    # ---- 判例 / 法条 全文（旧 fetch_caselaw / fetch_statutes 整合）
+    cp = sub.add_parser("corpus", help="判例/法条全文抓取（11 判例 + 17 法条预设）")
+    cp.add_argument("--json", action="store_true")
+    cp.set_defaults(func=cmd_corpus, corpus_action="list")
+    cp_sub = cp.add_subparsers(dest="corpus_action")
+
+    cp_list = cp_sub.add_parser("list", help="列出预设清单")
+    cp_list.add_argument("--json", action="store_true")
+    cp_list.set_defaults(func=cmd_corpus)
+
+    cp_case = cp_sub.add_parser("case", help="抓一个判例全文（预设 id 或 reporter/vol/page）")
+    cp_case.add_argument("key")
+    cp_case.set_defaults(func=cmd_corpus)
+
+    cp_st = cp_sub.add_parser("statute", help="抓一条法条全文（预设 id 或 URL）")
+    cp_st.add_argument("key")
+    cp_st.set_defaults(func=cmd_corpus)
 
     return p
 

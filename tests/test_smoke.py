@@ -218,7 +218,14 @@ class TestSites(unittest.TestCase):
     def test_count(self) -> None:
         from lawlit import sites
 
-        self.assertEqual(len(sites.SITES), 10)
+        self.assertEqual(len(sites.SITES), 12)
+
+    def test_browser_sites(self) -> None:
+        from lawlit import sites
+
+        browser_ids = {sid for sid, s in sites.SITES.items() if s.browser}
+        self.assertIn("hklii-hk", browser_ids)
+        self.assertIn("curia-europa-eu", browser_ids)
 
     def test_registered_and_ok(self) -> None:
         from lawlit import registry, sites
@@ -258,6 +265,56 @@ class TestSites(unittest.TestCase):
             encoding="utf-8",
             cwd=str(Path(__file__).resolve().parents[1]),
         )
+
+
+class TestCorpus(unittest.TestCase):
+    def test_presets(self) -> None:
+        from lawlit import corpus
+
+        self.assertEqual(len(corpus.CASELAW_PRESETS), 11)
+        self.assertEqual(len(corpus.STATUTE_PRESETS), 17)
+        self.assertIsNotNone(corpus.find_caselaw_preset("Baker_v_Selden"))
+        self.assertIsNotNone(corpus.find_statute_preset("US_17USC_101"))
+        self.assertIsNone(corpus.find_caselaw_preset("nope-x"))
+
+    def test_strip_html(self) -> None:
+        from lawlit.corpus import strip_html
+
+        html = "<div><p>hello &amp; <b>world</b></p><script>bad()</script><p>next</p></div>"
+        out = strip_html(html)
+        self.assertIn("hello & world", out)
+        self.assertIn("next", out)
+        self.assertNotIn("bad()", out)
+
+    def test_cut_text(self) -> None:
+        from lawlit.corpus import cut_text
+
+        text = "A" * 300 + "Historical and Revision Notes" + "B" * 100
+        out = cut_text(text, ["Historical and Revision Notes"])
+        self.assertEqual(out, "A" * 300)
+
+    def test_build_case_doc(self) -> None:
+        from lawlit.corpus import build_case_doc
+
+        data = {
+            "name": "Foo v. Bar",
+            "name_abbreviation": "Foo v. Bar",
+            "decision_date": "1930-01-01",
+            "court": {"name": "2d Cir."},
+            "citations": [{"cite": "45 F.2d 119"}],
+            "first_page": 119,
+            "last_page": 125,
+            "casebody": {
+                "head_matter": "HEAD",
+                "opinions": [{"type": "majority", "text": "OPINION BODY"}],
+            },
+        }
+        text, name, date = build_case_doc(data)
+        self.assertEqual(name, "Foo v. Bar")
+        self.assertEqual(date, "1930-01-01")
+        self.assertIn("# Foo v. Bar", text)
+        self.assertIn("45 F.2d 119", text)
+        self.assertIn("OPINION BODY", text)
 
 
 if __name__ == "__main__":

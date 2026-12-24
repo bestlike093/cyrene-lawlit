@@ -72,14 +72,15 @@ class Site:
     note: str
     search: Callable[[str, int], list[dict]]
     detail: Callable[[str], dict] | None = None
+    browser: bool = False  # True = 要用本机 Chrome 渲染（lawlit.chrome）
 
 
 SITES: dict[str, Site] = {}
 
 
-def register(site_id: str, name: str, lang: str, note: str):
+def register(site_id: str, name: str, lang: str, note: str, *, browser: bool = False):
     def deco(fn):
-        SITES[site_id] = Site(site_id, name, lang, note, fn)
+        SITES[site_id] = Site(site_id, name, lang, note, fn, browser=browser)
         return fn
 
     return deco
@@ -462,6 +463,110 @@ def search_conseil(kw: str, limit: int = 10) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- 11 HKLII（Chrome）
+@register(
+    "hklii-hk",
+    "港大 HKLII",
+    "en",
+    "香港法例与判例；搜索页 JS 渲染（走本机 Chrome）",
+    browser=True,
+)
+def search_hklii(kw: str, limit: int = 10) -> list[dict]:
+    from . import chrome
+
+    html = chrome.render(
+        f"https://www.hklii.hk/search?q={_q(kw)}", wait_ms=5000, timeout_ms=60000
+    )
+    out: list[dict] = []
+    for block in re.split(r'<tr[^>]*class="resultrow[^"]*"', html)[1:]:
+        block = block.split("</tr>")[0]
+        hm = re.search(r'href="(/en/(?:cases|legis|other)/[^"]+)"', block)
+        if not hm:
+            continue
+        href = hm.group(1).split("?")[0]
+        kind_m = re.search(r'class="resulttype[^"]*">([^<]+)<', block)
+        court_m = re.search(
+            r'<p[^>]*class="resultcontent"[^>]*>([^<]*)</p>', block
+        )
+        title_m = re.search(
+            r'<p[^>]*class="resultcontent resulttitle"[^>]*>(.*?)</p>', block, re.S
+        )
+        cite_m = re.search(
+            r'<p[^>]*class="resultcontent darkgrey--text"[^>]*>(.*?)</p>', block, re.S
+        )
+        date_m = re.search(
+            r'<td[^>]*class="pr-1 py-1"[^>]*>.*?<p[^>]*>(.*?)</p>', block, re.S
+        )
+        title = _text(title_m.group(1)) if title_m else _text(court_m.group(1) if court_m else "")
+        if not title:
+            continue
+        out.append(
+            {
+                "title": title[:300],
+                "url": "https://www.hklii.hk" + href,
+                "date": _text(date_m.group(1)) if date_m else "",
+                "snippet": _text(cite_m.group(1)) if cite_m else "",
+                "meta": {
+                    "type": _text(kind_m.group(1)) if kind_m else "",
+                    "court": _text(court_m.group(1)) if court_m else "",
+                },
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
+# ---------------------------------------------------------------- 12 CURIA（Chrome 有头）
+@register(
+    "curia-europa-eu",
+    "CURIA / InfoCuria（欧盟法院）",
+    "en",
+    "InfoCuria 案件检索；SPA 需本机 Chrome 有头渲染 + 接受 cookie",
+    browser=True,
+)
+def search_curia(kw: str, limit: int = 10) -> list[dict]:
+    from . import chrome
+
+    url = (
+        "https://infocuria.curia.europa.eu/tabs/affair?"
+        f"lang=EN&sort=AFF_NUM-DESC&searchTerm={_q(kw)}"
+    )
+    html = chrome.render(
+        url,
+        wait_ms=6000,
+        headless=False,
+        timeout_ms=90000,
+        click=("#accept",),
+        wait_selector=".case-item-title",
+    )
+    out: list[dict] = []
+    for block in re.split(r'class="case-card"', html)[1:]:
+        m = re.search(
+            r'class="case-item case-item-title"[^>]*>(.*?)</h2>', block, re.S
+        )
+        if not m:
+            continue
+        title = _text(m.group(1))
+        if not title:
+            continue
+        dm = re.search(r'class="case-item case-item-date"[^>]*>\s*([^<]+)', block)
+        lm = re.search(r'href="(https://eur-lex\.europa\.eu/[^"]+)"', block)
+        rm = re.search(r"Ranking\s*:\s*([\d.]+%)", block)
+        out.append(
+            {
+                "title": title[:200],
+                "url": lm.group(1).replace("&amp;", "&") if lm else url,
+                "date": (dm.group(1).strip() if dm else ""),
+                "snippet": f"Ranking {rm.group(1)}" if rm else "",
+                "meta": {"case": title.split(" - ")[0]},
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
 # ---------------------------------------------------------------- 检索入口
 def get_site(site_id: str) -> Site:
     if site_id not in SITES:
@@ -476,6 +581,6 @@ def search(site_id: str, kw: str, limit: int = 10) -> list[dict]:
 
 def list_sites() -> list[dict]:
     return [
-        {"id": s.id, "name": s.name, "lang": s.lang, "note": s.note}
+        {"id": s.id, "name": s.name, "lang": s.lang, "note": s.note, "browser": s.browser}
         for s in SITES.values()
     ]
