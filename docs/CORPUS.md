@@ -56,11 +56,28 @@ https://static.case.law/{reporter}/{vol}/cases/{page:04d}-01.json
 | EU_2024-1689_AI_Act | Regulation (EU) 2024/1689 (AI Act) | CELEX:32024R1689 |
 | DE_UrhG_EN | 德国 UrhG 英译 | gesetze-im-internet.de |
 | UK_CDPA_s1 / _s3 / _s4 / _s20 | CDPA 1988 四节 | legislation.gov.uk |
-| INT_TRIPS | TRIPS Agreement | wto.org |
+| INT_TRIPS | TRIPS Agreement（2017 修订，中英对照） | 商务部知识产权网 ipr.mofcom.gov.cn |
 
 处理方式：`strip_html()`（去脚本/样式 → 块级换行 → 去标签 → 还实体 → 压空行）
 + `cut_text()` 按各条预设的标记截断（US 的 `Historical and Revision Notes / Editorial Notes`、
 UK 的 `Back to top`）。部分站点有一个备选 URL（`STATUTE_FALLBACKS`），失败会自动再试。
+
+### Chrome 兜底
+
+`fetch_statute()` 在两种情况下会自动改用本机 Chrome（`lawlit.chrome.render`）再抓一次：
+
+- HTTP 回来的正文不到 200 字符（视作挑战页/空壳）
+- HTTP 直接报错
+
+实际命中的两个：
+
+- **legislation.gov.uk**（UK CDPA 4 节）对 urllib 回 `202` + 零字节，Chrome 能过 → 正文 7.5k–8.3k 字符
+- **TRIPS**：wto.org 在本机连不上（超时），改用商务部 `ipr.mofcom.gov.cn` 的中英对照页
+  （2017 年修订版，112,861 字符），wto.org 原地址留在 `STATUTE_FALLBACKS` 里
+
+## 抓取台账
+
+抓完的索引在 `~/.lawlit/data/corpus/INDEX.md`（判例 11/11、法条 17/17，合计约 181 万字符）。
 
 ## 已知短板
 

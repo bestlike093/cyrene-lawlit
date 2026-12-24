@@ -68,7 +68,7 @@ STATUTE_PRESETS: list[dict] = [
     {"id": "UK_CDPA_s4", "title": "CDPA 1988 s.4 — Artistic works", "url": "https://www.legislation.gov.uk/ukpga/1988/48/section/4", "cut": ["Back to top"]},
     {"id": "UK_CDPA_s20", "title": "CDPA 1988 s.20 — Infringement by communication to the public", "url": "https://www.legislation.gov.uk/ukpga/1988/48/section/20", "cut": ["Back to top"]},
     # ---- 国际 ----
-    {"id": "INT_TRIPS", "title": "TRIPS Agreement, Annex 1C of the Marrakesh Agreement", "url": "https://www.wto.org/english/tratop_e/trips_e/t_agm0_e.htm", "cut": []},
+    {"id": "INT_TRIPS", "title": "TRIPS Agreement（与贸易有关的知识产权协定，2017 修订）", "url": "https://ipr.mofcom.gov.cn/zhuanti/law/conventions/wto/trips_right.html", "cut": ["Back to top"]},
 ]
 
 # 旧脚本里写过"候选地址"，这里保留首选的备用地址
@@ -78,6 +78,7 @@ STATUTE_FALLBACKS: dict[str, list[str]] = {
     "UK_CDPA_s1": ["https://www.legislation.gov.uk/ukpga/1988/48/section/1/data.htm"],
     "UK_CDPA_s3": ["https://www.legislation.gov.uk/ukpga/1988/48/section/3/data.htm"],
     "UK_CDPA_s4": ["https://www.legislation.gov.uk/ukpga/1988/48/section/4/data.htm"],
+    "INT_TRIPS": ["https://www.wto.org/english/tratop_e/trips_e/t_agm0_e.htm"],
 }
 
 
@@ -192,15 +193,43 @@ def _decode(raw: bytes) -> str:
 
 
 def fetch_statute(url: str, *, cut: list[str] | tuple[str, ...] = (), timeout: int = 60) -> dict:
-    """抓一条法条页，返回 {ok, text, url}。"""
+    """抓一条法条页，返回 {ok, text, url, via}。
+
+    HTTP 拿到空壳（legislation.gov.uk 对 urllib 回 202 零字节挑战）或直接失败时，
+    自动用本机 Chrome 再试一次（playwright 可用时）。
+    """
+    text = ""
+    err = ""
     try:
         html = _decode(_fetch_raw(url, timeout=timeout))
         text = strip_html(html)
         if cut:
             text = cut_text(text, cut)
-        return {"ok": True, "text": text, "url": url}
+        if len(text) >= 200:
+            return {"ok": True, "text": text, "url": url, "via": "http"}
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "url": url}
+        err = f"{type(exc).__name__}: {exc}"
+
+    # HTTP 空壳 / 失败 → 本机 Chrome 兜底
+    try:
+        from . import chrome
+
+        html2 = chrome.render(url, wait_ms=4000, timeout_ms=max(30000, int(timeout) * 1000))
+        text2 = strip_html(html2)
+        if cut:
+            text2 = cut_text(text2, cut)
+        if len(text2) >= 200:
+            return {"ok": True, "text": text2, "url": url, "via": "chrome"}
+    except Exception:  # noqa: BLE001
+        pass
+
+    if len(text) >= 1:
+        return {
+            "ok": False,
+            "error": err or f"正文过短（{len(text)} 字符，疑似挑战页）",
+            "url": url,
+        }
+    return {"ok": False, "error": err or "正文为空（疑似挑战页）", "url": url}
 
 
 # ------------------------------------------------------------------ 预设查找 / 保存
