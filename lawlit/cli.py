@@ -188,6 +188,40 @@ def cmd_registry_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sites(args: argparse.Namespace) -> int:
+    from . import sites as site_mod
+
+    rows = site_mod.list_sites()
+    if args.json:
+        _print(rows)
+    else:
+        for r in rows:
+            print(f"{r['id']:<34} {r['name']} — {r['note']}")
+        print(f"共 {len(rows)} 个站点有专用检索解析")
+    return 0
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    from . import sites as site_mod
+
+    try:
+        rows = site_mod.search(args.id, args.kw, args.limit)
+    except Exception as exc:  # noqa: BLE001
+        print(f"抓取失败：{type(exc).__name__}: {exc}")
+        return 1
+    if args.json:
+        _print(rows)
+    else:
+        print(f"[{args.id}] {args.kw} → {len(rows)} 条")
+        for i, r in enumerate(rows, 1):
+            print(f"{i:>2}. {(r.get('title') or '')[:90]}")
+            print(f"    {r.get('url') or ''}")
+            bits = [x for x in [r.get("date"), r.get("snippet")] if x]
+            if bits:
+                print("    " + " · ".join(str(b)[:60] for b in bits))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="lawlit", description="法学文献采集工具箱")
     p.add_argument("--home", default=None, help="数据目录（默认 ~/.lawlit 或 $LAWLIT_HOME）")
@@ -272,6 +306,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     rs = sub.add_parser("registry-stats", help="入口注册表统计")
     rs.set_defaults(func=cmd_registry_stats)
+
+    st = sub.add_parser("sites", help="列出带专用检索解析的站点")
+    st.add_argument("--json", action="store_true")
+    st.set_defaults(func=cmd_sites)
+
+    se = sub.add_parser("search", help="在某个站点上检索（结构化结果）")
+    se.add_argument("id")
+    se.add_argument("kw")
+    se.add_argument("--limit", type=int, default=10)
+    se.add_argument("--json", action="store_true")
+    se.set_defaults(func=cmd_search)
 
     return p
 

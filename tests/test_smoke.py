@@ -214,5 +214,51 @@ class TestCli(unittest.TestCase):
         self.assertIn("stats", data)
 
 
+class TestSites(unittest.TestCase):
+    def test_count(self) -> None:
+        from lawlit import sites
+
+        self.assertEqual(len(sites.SITES), 10)
+
+    def test_registered_and_ok(self) -> None:
+        from lawlit import registry, sites
+
+        for sid in sites.SITES:
+            row = registry.get(sid)  # 不存在会抛 KeyError
+            self.assertEqual(row["status"], "ok", sid)
+
+    def test_text(self) -> None:
+        from lawlit.sites import _text
+
+        self.assertEqual(_text("<b>hello</b>  &amp; world"), "hello & world")
+
+    def test_unknown(self) -> None:
+        from lawlit import sites
+
+        with self.assertRaises(KeyError):
+            sites.get_site("no-such-site")
+
+    def test_cli_sites(self) -> None:
+        p = self._run_sites("sites")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("courtlistener-com", p.stdout)
+
+    def test_cli_search_unknown(self) -> None:
+        p = self._run_sites("search", "no-such-site", "x")
+        self.assertNotEqual(p.returncode, 0)
+
+    @staticmethod
+    def _run_sites(*args: str):
+        import subprocess
+
+        return subprocess.run(
+            [sys.executable, "-X", "utf8", "-m", "lawlit", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=str(Path(__file__).resolve().parents[1]),
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
