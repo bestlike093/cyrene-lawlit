@@ -1,4 +1,4 @@
-# 站点专用检索解析（12 个）
+# 站点专用检索解析（13 个）
 
 从 200 个「可用」入口里挑出最常用的站，写成结构化检索（不是通用抽链接）。
 
@@ -9,11 +9,12 @@ lawlit search elaws-e-gov-go-jp 著作権 --limit 5
 lawlit search law-go-kr 저작권 --limit 5
 lawlit search hudoc-echr-coe-int "data protection" --limit 5 --json
 lawlit search hklii-hk copyright --limit 5      # 走本机 Chrome
+lawlit search sso-agc-gov-sg copyright --limit 5   # 有头 Chrome + 先过 AWS WAF
 ```
 
 返回统一结构：`title`（标题）、`url`（链接）、`date`（日期）、`snippet`（摘要）、`meta`（案号 / ECLI / CELEX 等）。
 
-## 12 个站
+## 13 个站
 
 | # | site id | 站点 | 用的接口 | 关键词语言 |
 | --- | --- | --- | --- | --- |
@@ -29,15 +30,17 @@ lawlit search hklii-hk copyright --limit 5      # 走本机 Chrome
 | 10 | `conseil-constitutionnel-fr` | 法国宪法委员会 | HTML `/recherche?search=…`（`/les-decisions/decision-n-…`） | 法文/英文 |
 | 11 | `hklii-hk` | 港大 HKLII | 搜索页 JS 渲染 → **本机 Chrome**（headless）；`tr.resultrow` | 英文 |
 | 12 | `curia-europa-eu` | CURIA / InfoCuria | `infocuria.curia.europa.eu/tabs/affair?...&searchTerm=…` → **本机 Chrome 有头** + 点 `#accept` cookie | 英文 |
+| 13 | `sso-agc-gov-sg` | Singapore Statutes Online | `sso.agc.gov.sg/Search/Content?Phrase=…&PhraseType=AllTheseWords&In=InForce_Act_SL&Within=title` → **本机 Chrome 有头** + 先开首页过 AWS WAF | 英文 |
 
-## 走 Chrome 的两站（`Site.browser = True`）
+## 走 Chrome 的三站（`Site.browser = True`）
 
 `lawlit/chrome.py` 用 playwright 的 `channel="chrome"` 起本机 Chrome：
 
-- `chrome.render(url, wait_ms=, headless=, click=, wait_selector=)` → 渲染后的 HTML
+- `chrome.render(url, wait_ms=, headless=, click=, wait_selector=, warm_url=)` → 渲染后的 HTML
 - `chrome.render_text(...)` → `document.body.innerText`
+- `warm_url`：先打开这个页面「暖一下」（过 WAF 挑战、拿 cookie），再跳去 `url`
 
-两站的具体做法：
+三站的具体做法：
 
 - **HKLII**：直接 `hklii.hk/search?q=…`，headless 即可；等 5s，解析 `tr.resultrow`
   （`.resulttype` 类型、`.resultcontent` 法院、`.resultcontent.resulttitle` 案名、
@@ -47,6 +50,16 @@ lawlit search hklii-hk copyright --limit 5      # 走本机 Chrome
   cookie 弹窗 `#accept`，再等 `.case-item-title` 出来。每条结果是一张 `case-card`：
   `h2.case-item-title` = `C-1116/26 - 网络研究公司…`，`case-item-date` = 日期，
   块里有 EUR-Lex 的 `CELEX:` 链接与 `Ranking 91%`。
+- **SSO（Singapore Statutes Online）**：真正的搜索地址是
+  `/Search/Content?Phrase=<kw>&PhraseType=AllTheseWords&In=InForce_Act_SL&Within=title`
+  （这一串是 `/bundles/Search` 里 `SearchVM.submitForm()` 拼出来的，`Phrase` 里的 `<` `>` 会先换成 `lt;` `gt;`）。
+  - site 前面有 **AWS WAF**（`…edge.sdk.awswaf.com/…/challenge.js`）：新开页面直接跳到
+    `/Search/Content` 会拿到 HTTP 202 的挑战页；要先 `warm_url="https://sso.agc.gov.sg/"` 把
+    `aws-waf-token` cookie 拿到再跳；
+  - 必须 **有头** Chrome（headless 被 CloudFront 403 挡）；
+  - 结果在 `table#searchTable` 的 `<tr data-id=…>` 里：`<a class="… title">Copyright Act 2021</a>`，
+    下面 `<div class="row">Current version as at 25 Dec 2026</div>`；
+    链接形如 `https://sso.agc.gov.sg//Act/CA2021`（双斜杠要修成单斜杠）。
 
 ## 几个实现上的事实
 
@@ -67,14 +80,19 @@ lawlit search hklii-hk copyright --limit 5      # 走本机 Chrome
   `config=Titel_bmjhome2005`（别的 config 会报 ht://Dig error）；结果在 `<dt><a href=…>` 里。
 - **Conseil constitutionnel** 的结果链接是 `/les-decisions/decision-n-…`，锚文字带「Contenu associé」前缀（原样保留）。
 
-## 还没拿下的：SSO（1 个）
+## SSO 这一段是怎么啃下来的
 
-`sso-agc-gov-sg`（Singapore Statutes Online）：
+`sso-agc-gov-sg` 原来卡在三处，现在都通了：
 
-- 纯 HTTP 拿页面能拿到搜索框 HTML，但结果是 JS（knockout）加载的；
-- headless Chrome 被 CloudFront 挡（403 Request blocked）；**有头 Chrome 能开**；
-- 页面里能看到 `#searchPhrase1`（隐藏）/ `#allPhrase`（在 `/Search?SearchText=` 页）等输入框，
-  但直接带 `?Phrase=copyright` 的 `/Search/Advanced` 不返回结果，填框提交也没把结果带出来 —— 还在找它真正的提交接口。
+1. **搜索框没有 name**：首页/高级搜索的输入框是 Knockout 的 `data-bind="value: form.Phrase"`，
+   表单 `action="/Search"` 提交后只会得到 `/Search?`（空查询）。真正的跳转在
+   `/bundles/Search`→`utility` 里的 `SearchVM.submitForm()`：
+   `Search/Content?` + `$.param({Phrase, PhraseType:"AllTheseWords", In:"InForce_Act_SL", Within:"title"})`。
+2. **AWS WAF**：网址前有 `awswaf` 的 challenge（`challenge.js` / `mp_verify` / `inputs`）。
+   直接开 `/Search/Content?...` 是 HTTP 202 的挑战页；**先开一次首页**（`warm_url`）把
+   `aws-waf-token` cookie 拿到，再跳就 200 了。
+3. **CloudFront 对 headless 403**：必须 `headless=False`。
+   （同一 IP 短时间请求太多会拿到 467，歇一歇/换代理即可。）
 
 另外尝试过但翻车的：`bailii-org` / `juricaf-org`（Anubis 反爬）、`openjur-de`（403）、
 `wetten-overheid-nl`（等待页）、`boe-es`（API 只支持列表，不支持关键词）、

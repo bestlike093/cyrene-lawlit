@@ -218,7 +218,7 @@ class TestSites(unittest.TestCase):
     def test_count(self) -> None:
         from lawlit import sites
 
-        self.assertEqual(len(sites.SITES), 12)
+        self.assertEqual(len(sites.SITES), 13)
 
     def test_browser_sites(self) -> None:
         from lawlit import sites
@@ -226,6 +226,7 @@ class TestSites(unittest.TestCase):
         browser_ids = {sid for sid, s in sites.SITES.items() if s.browser}
         self.assertIn("hklii-hk", browser_ids)
         self.assertIn("curia-europa-eu", browser_ids)
+        self.assertIn("sso-agc-gov-sg", browser_ids)
 
     def test_registered_and_ok(self) -> None:
         from lawlit import registry, sites

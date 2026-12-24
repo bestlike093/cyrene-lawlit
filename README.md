@@ -69,21 +69,22 @@ lawlit probe --status ok --group 05 --limit 5
 被拦会如实返回 `blocked: true`，不破解验证码。采集成功的页面存到 `~/.lawlit/data/pages/<id>-<时间>.html`，
 并在 `done.jsonl` 记一条；链接只保留同主域，`--all-domains` 可放开。
 
-### 站点专用检索解析（v1.2 / v1.3 · 12 个）
+### 站点专用检索解析（v1.2 / v1.3 / v1.4 · 13 个）
 
-前 10 个最常用的「可用」站写了结构化检索（不是通用抽链接），v1.3 又加上了两个要走 Chrome 的（HKLII、CURIA）：
+前 10 个最常用的「可用」站写了结构化检索（不是通用抽链接），v1.3 又加上了两个要走 Chrome 的（HKLII、CURIA），v1.4 补上 SSO：
 
 ```bash
 lawlit sites
 lawlit search courtlistener-com "copyright" --limit 5
 lawlit search elaws-e-gov-go-jp 著作権 --limit 5
 lawlit search law-go-kr 저작권 --limit 5
-lawlit search hklii-hk copyright --limit 5        # 走本机 Chrome
-lawlit search curia-europa-eu copyright --limit 5 # 有头 Chrome + 点 cookie
+lawlit search hklii-hk copyright --limit 5          # 走本机 Chrome
+lawlit search curia-europa-eu copyright --limit 5   # 有头 Chrome + 点 cookie
+lawlit search sso-agc-gov-sg copyright --limit 5    # 有头 Chrome + 先过 AWS WAF
 ```
 
 覆盖：CourtListener、Find Case Law(UK)、HUDOC、EUR-Lex、FedLex、e-Gov、eCFR、law.go.kr、
-gesetze-im-internet、Conseil constitutionnel、HKLII、CURIA。
+gesetze-im-internet、Conseil constitutionnel、HKLII、CURIA、Singapore Statutes Online。
 实现细节见 [docs/SITES_SEARCH.md](docs/SITES_SEARCH.md)。
 
 ### 判例 / 法条全文（v1.3，旧脚本整合）

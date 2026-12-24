@@ -44,12 +44,14 @@ def render(
     locale: str = "zh-CN",
     click: tuple[str, ...] = (),
     wait_selector: str = "",
+    warm_url: str = "",
 ) -> str:
     """在 Chrome 里打开 url、等 JS 跑完，返回渲染后的 HTML。
 
     click: 打开后要顺手点掉的元素选择器（比如 cookie 同意按钮 #accept）。
     wait_selector: 点完之后等这个元素出现（最多 timeout_ms）再取 HTML —— 给
         结果出来得慢的 SPA 用。
+    warm_url: 先打开这个页面「暖一下」（过 WAF 挑战、拿 cookie）再跳去 url。
     """
     try:
         from playwright.sync_api import sync_playwright
@@ -65,6 +67,9 @@ def render(
                     locale=locale, viewport={"width": 1440, "height": 900}
                 )
                 page = ctx.new_page()
+                if warm_url:
+                    page.goto(warm_url, wait_until="domcontentloaded", timeout=timeout_ms)
+                    page.wait_for_timeout(wait_ms)
                 page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
                 page.wait_for_timeout(wait_ms)
                 for sel in click:

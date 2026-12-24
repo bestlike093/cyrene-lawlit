@@ -567,6 +567,60 @@ def search_curia(kw: str, limit: int = 10) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- 13 SSO（Chrome 有头 + WAF 热身）
+@register(
+    "sso-agc-gov-sg",
+    "Singapore Statutes Online（新加坡法规在线）",
+    "en",
+    "新加坡法规；/Search/Content 接口，需本机 Chrome 有头并先过 AWS WAF 挑战",
+    browser=True,
+)
+def search_sso(kw: str, limit: int = 10) -> list[dict]:
+    from . import chrome
+
+    phrase = kw.replace("<", "lt;").replace(">", "gt;")
+    url = (
+        "https://sso.agc.gov.sg/Search/Content?"
+        f"Phrase={_q(phrase)}&PhraseType=AllTheseWords&In=InForce_Act_SL&Within=title"
+    )
+    html = chrome.render(
+        url,
+        warm_url="https://sso.agc.gov.sg/",
+        wait_ms=5000,
+        headless=False,
+        timeout_ms=90000,
+        wait_selector="#searchTable",
+    )
+    out: list[dict] = []
+    for block in re.split(r'<tr[^>]*data-id="', html)[1:]:
+        block = block.split("</tr>")[0]
+        am = re.search(
+            r'<a\b([^>]*)\bclass="[^"]*\btitle\b[^"]*"([^>]*)>(.*?)</a>', block, re.S
+        )
+        if not am:
+            continue
+        attrs = am.group(1) + am.group(2)
+        hm = re.search(r'href="([^"]+)"', attrs)
+        title = _text(am.group(3))
+        if not hm or not title:
+            continue
+        href = hm.group(1).replace("sso.agc.gov.sg//", "sso.agc.gov.sg/")
+        dm = re.search(r'<div class="row">(.*?)</div>', block, re.S)
+        kind = "Act" if "/Act/" in href else ("SL" if "/SL/" in href else "")
+        out.append(
+            {
+                "title": title[:200],
+                "url": href,
+                "date": "",
+                "snippet": _text(dm.group(1)) if dm else "",
+                "meta": {"type": kind},
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
+
+
 # ---------------------------------------------------------------- 检索入口
 def get_site(site_id: str) -> Site:
     if site_id not in SITES:
