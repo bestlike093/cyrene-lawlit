@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from . import __version__
 from .config import Settings
@@ -95,6 +96,98 @@ def cmd_version(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_list(args: argparse.Namespace) -> int:
+    from . import registry
+
+    rows = registry.search(kw=args.kw, status=args.status, group=args.group, region=args.region)
+    if args.json:
+        _print(rows)
+    else:
+        for r in rows:
+            print(f"{r['id']:<30} {r.get('status_label', ''):<4} {r['name']} — {r.get('note', '')[:52]}")
+        print(f"共 {len(rows)} 条")
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    from . import registry
+
+    _print(registry.get(args.id))
+    return 0
+
+
+def cmd_collect(args: argparse.Namespace) -> int:
+    from .collect import harvest
+
+    res = harvest(
+        args.id,
+        kw=args.kw,
+        url=args.url,
+        limit=args.limit,
+        allow_browser=not args.no_browser,
+        timeout=args.timeout,
+        save=not args.no_save,
+        force=args.force,
+        same_domain=not args.all_domains,
+        only_kw=args.only_kw,
+        home=args.home,
+    )
+    if args.json:
+        _print(res)
+    else:
+        print(f"[{res['source']}] {res['name']} · {res.get('site_status_label', '')}")
+        if not res.get("ok"):
+            print(f"  没抓到: {res.get('error', '')}（引擎 {res.get('engine', '')}）")
+        else:
+            print(f"  引擎 {res.get('engine')} · HTTP {res.get('http_status')} · {res.get('elapsed_ms')} ms")
+            if res.get("title"):
+                print(f"  标题: {res['title']}")
+            print(f"  链接: {res.get('link_count', 0)} 条")
+            for i, lk in enumerate(res.get("links", [])[: args.limit], 1):
+                print(f"   {i:>2}. {lk['text'][:60]} — {lk['url']}")
+            if res.get("snapshot"):
+                print(f"  快照: {res['snapshot']}")
+    return 0 if res.get("ok") else 1
+
+
+def cmd_probe(args: argparse.Namespace) -> int:
+    from . import registry
+    from .collect import probe, record_probe
+
+    ids = args.id or [r["id"] for r in registry.search(status=args.status or "", group=args.group or "")]
+    if args.limit:
+        ids = ids[: args.limit]
+    results = []
+    for sid in ids:
+        r = probe(sid, allow_browser=not args.no_browser, timeout=args.timeout, force=args.force)
+        results.append(r)
+        mark = "OK " if r.get("ok") else "-- "
+        print(f"{mark}{sid:<30} http={r.get('http_status', 0):<4} {r.get('engine', ''):<7} {r.get('error', '')}")
+    if not args.dry:
+        fp = record_probe(results, args.home)
+        print(f"已记录到 {fp}")
+    return 0
+
+
+def cmd_markdown(args: argparse.Namespace) -> int:
+    from . import registry
+
+    text = registry.to_markdown()
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"written {args.out}")
+    else:
+        print(text)
+    return 0
+
+
+def cmd_registry_stats(args: argparse.Namespace) -> int:
+    from . import registry
+
+    _print(registry.stats())
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="lawlit", description="法学文献采集工具箱")
     p.add_argument("--home", default=None, help="数据目录（默认 ~/.lawlit 或 $LAWLIT_HOME）")
@@ -134,6 +227,51 @@ def build_parser() -> argparse.ArgumentParser:
 
     vr = sub.add_parser("version", help="版本号")
     vr.set_defaults(func=cmd_version)
+
+    # ---- 200 个比较法入口（cyrenelove.cn/sources/）
+    ls = sub.add_parser("list", help="列出比较法入口（200 个）")
+    ls.add_argument("--kw", default="", help="关键词（名称/说明/地区/URL）")
+    ls.add_argument("--status", default="", choices=["ok", "warn", "bad", "move", "check", ""])
+    ls.add_argument("--group", default="", help="大洲编号 00-06")
+    ls.add_argument("--region", default="", help="地区关键词，如 香港")
+    ls.add_argument("--json", action="store_true")
+    ls.set_defaults(func=cmd_list)
+
+    sh = sub.add_parser("show", help="看某个入口的完整信息")
+    sh.add_argument("id")
+    sh.set_defaults(func=cmd_show)
+
+    co = sub.add_parser("collect", help="采集一个入口：抓页面 → 存快照 → 抽链接 → 写台账")
+    co.add_argument("id")
+    co.add_argument("--kw", default="", help="按关键词给链接打分/筛选")
+    co.add_argument("--url", default="", help="改抓指定 URL（自己拼好的检索页）")
+    co.add_argument("--limit", type=int, default=30)
+    co.add_argument("--timeout", type=float, default=20.0)
+    co.add_argument("--json", action="store_true")
+    co.add_argument("--no-browser", action="store_true")
+    co.add_argument("--no-save", action="store_true")
+    co.add_argument("--all-domains", action="store_true")
+    co.add_argument("--only-kw", action="store_true")
+    co.add_argument("--force", action="store_true")
+    co.set_defaults(func=cmd_collect)
+
+    pr = sub.add_parser("probe", help="可达性探测（可批量），结果写 data/probe.json")
+    pr.add_argument("id", nargs="*", help="不传则按 --status/--group 批量")
+    pr.add_argument("--status", default="")
+    pr.add_argument("--group", default="")
+    pr.add_argument("--limit", type=int, default=0)
+    pr.add_argument("--timeout", type=float, default=15.0)
+    pr.add_argument("--no-browser", action="store_true")
+    pr.add_argument("--force", action="store_true")
+    pr.add_argument("--dry", action="store_true", help="只打印，不写 probe.json")
+    pr.set_defaults(func=cmd_probe)
+
+    md = sub.add_parser("markdown", help="导出 200 入口的 Markdown 清单")
+    md.add_argument("--out", default="", help="写到文件；缺省打到 stdout")
+    md.set_defaults(func=cmd_markdown)
+
+    rs = sub.add_parser("registry-stats", help="入口注册表统计")
+    rs.set_defaults(func=cmd_registry_stats)
 
     return p
 

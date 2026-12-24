@@ -19,6 +19,87 @@ from lawlit.sanitize import cookie_names, redact, redact_cookie  # noqa: E402
 from lawlit.sources import ALL, get  # noqa: E402
 
 
+class TestRegistry(unittest.TestCase):
+    def test_count(self) -> None:
+        from lawlit import registry
+
+        rows = registry.all_sources()
+        self.assertEqual(len(rows), 200)
+        self.assertEqual(len({r["id"] for r in rows}), 200)
+
+    def test_stats(self) -> None:
+        from lawlit import registry
+
+        s = registry.stats()
+        self.assertEqual(s["total"], 200)
+        self.assertEqual(sum(s["by_status"].values()), 200)
+        self.assertEqual(sum(s["by_group"].values()), 200)
+
+    def test_search(self) -> None:
+        from lawlit import registry
+
+        hk = registry.search(region="香港")
+        self.assertEqual(len(hk), 5)
+        self.assertTrue(all("香港" in (r.get("region") or "") for r in hk))
+        warn_eu = registry.search(status="warn", group="02")
+        self.assertTrue(warn_eu)
+        self.assertTrue(all(r["status"] == "warn" and r["group"] == "02" for r in warn_eu))
+
+    def test_unknown(self) -> None:
+        from lawlit import registry
+
+        with self.assertRaises(KeyError):
+            registry.get("definitely-not-a-source")
+
+    def test_row_shape(self) -> None:
+        from lawlit import registry
+
+        row = registry.get("worldlii-org")
+        for k in ("id", "name", "url", "status", "status_label", "group", "group_name"):
+            self.assertIn(k, row)
+        self.assertEqual(row["status"], "warn")
+
+
+class TestCollect(unittest.TestCase):
+    def test_detect_block(self) -> None:
+        from lawlit.fetcher import looks_blocked
+
+        self.assertTrue(looks_blocked(403, "<html>百度安全验证</html>"))
+        self.assertTrue(looks_blocked(200, "<html>Just a moment... cloudflare</html>"))
+        self.assertFalse(looks_blocked(200, "<html><title>CourtListener</title></html>"))
+
+    def test_skip_bad_source(self) -> None:
+        from lawlit.fetcher import fetch_source
+
+        res = fetch_source(
+            {"id": "x", "url": "https://example.invalid", "status": "bad"}, timeout=1
+        )
+        self.assertFalse(res.ok)
+        self.assertEqual(res.engine, "skipped")
+
+    def test_extract_links(self) -> None:
+        from lawlit.collect import extract_links
+
+        html = (
+            '<a href="/a">著作权 第一案</a>'
+            '<a href="/b">其他页面</a>'
+            '<a href="https://other.example/x">外部</a>'
+            '<a href="#top">跳过</a>'
+        )
+        rows = extract_links(html, "https://www.example.com/", kw="著作权", limit=10)
+        self.assertEqual(rows[0]["url"], "https://www.example.com/a")
+        self.assertEqual(rows[0]["score"], 2)
+        self.assertTrue(all("other.example" not in r["url"] for r in rows))
+        self.assertEqual(len(rows), 2)
+
+    def test_extract_only_kw(self) -> None:
+        from lawlit.collect import extract_links
+
+        html = '<a href="/a">著作权</a><a href="/b">无关</a>'
+        rows = extract_links(html, "https://x.example/", kw="著作权", only_kw=True)
+        self.assertEqual(len(rows), 1)
+
+
 class TestSources(unittest.TestCase):
     def test_registry(self) -> None:
         self.assertIn("cnki", ALL)

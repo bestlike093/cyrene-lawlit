@@ -25,6 +25,52 @@
 
 ---
 
+## 200 个比较法入口（v1.1）
+
+从 [cyrenelove.cn/sources/](https://cyrenelove.cn/sources/) 解析出 200 个国别 / 国际法律入口（站点标注 2026-12-01 检查）：
+
+- 分 7 组：跨国与比较法 13 / 亚洲 55 / 欧洲 67 / 北美洲 34 / 南美洲 11 / 大洋洲 11 / 非洲 9
+- 状态分布：可用 112 · 反爬 37 · 需代理 50 · 已迁移 1
+
+这些入口做成了统一注册表 + 每个入口一个采集脚本：
+
+- 注册表：`lawlit/registry_data.json`（`scripts/build_registry.py` 从站点 HTML 生成）
+- 采集引擎：`lawlit/fetcher.py`（HTTP / 无头 Chrome 自动切换）+ `lawlit/collect.py`（抽链接、存快照、写台账）
+- 200 个脚本：`scripts/collectors/<id>.py`（`scripts/gen_collectors.py` 生成；每个只有一行 `run_cli("<id>")`）
+- 清单文档：[docs/SOURCES_200.md](docs/SOURCES_200.md)
+
+```bash
+lawlit list                           # 200 个入口
+lawlit list --kw 香港                  # 按关键词
+lawlit list --status warn --group 02   # 欧洲 · 反爬
+lawlit show worldlii-org               # 看一条的完整信息
+lawlit registry-stats
+
+# 采集（抓页面 → 存快照 → 抽链接 → 写台账）
+lawlit collect courtlistener-com --limit 10
+lawlit collect courtlistener-com --kw 著作权 --only-kw --limit 10
+lawlit collect courtlistener-com --url "<自己拼好的检索页>"
+python scripts/collectors/courtlistener_com.py --limit 5
+
+# 可达性探测（批量，结果写 ~/.lawlit/data/probe.json）
+lawlit probe worldlii-org --dry
+lawlit probe --status ok --group 05 --limit 5
+```
+
+### 采集策略（按站点状态自动选路）
+
+| 站点状态 | 策略 |
+| --- | --- |
+| 可用 `ok` | 直接 HTTP（urllib，带浏览器 UA / gzip） |
+| 反爬 `warn` | 先 HTTP；被拦（403/429/503 或验证页）→ 有 playwright 就换无头 Chrome 再试 |
+| 需代理 `bad` | 默认跳过（中国大陆不可直连），`--force` 才硬试 |
+| 已迁移 `move` | 照常抓（新地址已写在 url 里） |
+
+被拦会如实返回 `blocked: true`，不破解验证码。采集成功的页面存到 `~/.lawlit/data/pages/<id>-<时间>.html`，
+并在 `done.jsonl` 记一条；链接只保留同主域，`--all-domains` 可放开。
+
+---
+
 ## 快速开始
 
 ```bash
@@ -113,9 +159,18 @@ lawlit/
   sanitize.py      # 脱敏
   service.py       # build_overview()
   cli.py           # lawlit 命令
-  sources/         # 7 个来源的注册（含检索 URL 模板）
+  sources/         # 7 个文献库的注册（含检索 URL 模板）
+  registry_data.json  # 200 个比较法入口（站点解析产物）
+  registry.py      # 入口检索 / 统计 / Markdown 导出
+  fetcher.py       # HTTP / 无头 Chrome 抓取 + 拦截识别
+  collect.py       # 采集：快照 / 抽链接 / 台账
+scripts/
+  build_registry.py    # 站点 HTML → registry_data.json
+  gen_collectors.py    # 生成 200 个 collectors 脚本
+  collectors/          # 200 个入口的采集脚本（+ README 索引）
 docs/
   INVENTORY.md     # 454 个原始脚本的脱敏归类清单
+  SOURCES_200.md   # 200 个比较法入口清单
   MULTI_AI.md      # 多 AI 协作记录
 plugin/            # Cyrene 插件（即 zip 的根）
 tests/
